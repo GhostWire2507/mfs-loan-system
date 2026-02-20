@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Dashboard - MFS Intelligent Loan Assessment & Management System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body class="bg-gray-50 min-h-screen">
+  <nav class="bg-blue-900 text-white p-4">
+    <div class="container mx-auto flex justify-between items-center">
+      <div class="flex items-center space-x-2"><i class="fas fa-building-columns text-2xl"></i><span class="font-bold text-xl">MFS Intelligent Loan Assessment</span></div>
+      <div>
+        <a href="/static/apply.html" class="mr-4">New Application</a>
+        <a id="logoutBtn" href="#">Logout</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container mx-auto px-4 py-8">
+    <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+      <div class="flex items-center justify-between">
+        <div>
+          <h1 class="text-3xl font-bold" id="welcome">Welcome!</h1>
+          <p class="text-gray-600 mt-2">Manage your loan applications and track their status</p>
+        </div>
+      </div>
+    </div>
+
+    <div id="stats" class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6"></div>
+
+    <div class="bg-white rounded-lg shadow-md overflow-hidden">
+      <div class="bg-gray-50 px-6 py-4 border-b"><h2 class="text-xl font-semibold"><i class="fas fa-list-alt mr-2"></i>Your Loan Applications</h2></div>
+      <div id="appsList" class="p-4"></div>
+    </div>
+  </main>
+
+  <script>
+    const API='/api';
+
+    // Format number with commas
+    function formatMoney(num) {
+      return Number(num).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    }
+
+    async function loadDashboard(){
+      const token=localStorage.getItem('token'); if(!token){ window.location.href='/static/login.html'; return; }
+      // applications
+      const res = await fetch(API + '/applications', {headers:{authorization:`Bearer ${token}`}});
+      const j = await res.json(); if(j.status!=='ok'){ alert('Session expired'); localStorage.removeItem('token'); window.location.href='/static/login.html'; return; }
+      document.getElementById('welcome').textContent = 'Welcome, ' + (j.user?.username || 'user');
+      const apps = j.applications || [];
+      const appsList = document.getElementById('appsList'); appsList.innerHTML='';
+      if(apps.length===0){ appsList.innerHTML = '<div class="p-12 text-center">No Applications Yet. <a href="/static/apply.html" class="text-blue-600">Submit one</a></div>'; }
+      apps.forEach(app=>{
+        const div = document.createElement('div'); div.className='p-4 border-b flex justify-between items-start';
+        const formattedAmount = formatMoney(app.loan_amount || 0);
+        const left = document.createElement('div');
+        left.innerHTML = `<div class="text-sm text-gray-600">#${app.id} &nbsp; <span class="font-semibold text-gray-900">$${formattedAmount}</span></div><div class="mt-2 text-sm text-gray-700">${app.explanation||''}</div>`;
+        const right = document.createElement('div');
+        const badge = document.createElement('span'); badge.className='px-2 py-1 text-xs font-semibold rounded-full';
+        if(app.decision==='approved'){ badge.classList.add('bg-green-100','text-green-800'); badge.innerHTML='<i class="fas fa-check mr-1"></i>Approved'; }
+        else if(app.decision==='conditional' || app.decision==='conditional approved'){ badge.classList.add('bg-yellow-100','text-yellow-800'); badge.innerHTML='<i class="fas fa-exclamation mr-1"></i>Conditional'; }
+        else if(app.decision==='rejected'){ badge.classList.add('bg-red-100','text-red-800'); badge.innerHTML='<i class="fas fa-times mr-1"></i>Rejected'; }
+        else { badge.classList.add('bg-gray-100','text-gray-800'); badge.innerHTML='<i class="fas fa-clock mr-1"></i>Pending'; }
+        right.appendChild(badge);
+        div.appendChild(left); div.appendChild(right); appsList.appendChild(div);
+      });
+
+      // stats (admin-only but attempt)
+      const statsRes = await fetch(API + '/stats', {headers:{authorization:`Bearer ${token}`}});
+      const sj = await statsRes.json(); const statsDiv = document.getElementById('stats'); statsDiv.innerHTML='';
+      if(sj.status==='ok'){ const s=sj.stats; const items=[['Total',s.total,'bg-blue-500'],['Approved',s.approved,'bg-green-500'],['Conditional',s.conditional,'bg-yellow-500'],['Rejected',s.rejected,'bg-red-500']]; items.forEach(it=>{ const card=document.createElement('div'); card.className='bg-white rounded-lg shadow-md p-6 border-l-4 '+it[2]; card.innerHTML=`<div><p class="text-sm text-gray-500">${it[0]}</p><p class="text-3xl font-bold text-white">${it[1]||0}</p></div>`; statsDiv.appendChild(card); }); }
+    }
+
+    document.getElementById('logoutBtn').onclick = function(e){ e.preventDefault(); localStorage.removeItem('token'); window.location.href='/static/login.html'; };
+    loadDashboard();
+  </script>
+</body>
+</html>
